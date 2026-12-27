@@ -1,0 +1,106 @@
+#define F_CPU 16000000UL
+
+#include <stdio.h>
+#include <avr/io.h>
+#include <util/delay.h>
+
+// Define LCD pins
+#define RS PD6
+#define EN PD5
+#define D4 PD4
+#define D5 PD3
+#define D6 PD2
+#define D7 PD1
+
+// Define LDR and LED pins
+#define LDR_PIN 0  // ADC0
+#define LED_PIN PB0
+#define THRESHOLD 80
+
+void lcd_command(unsigned char cmd);
+void lcd_init();
+void lcd_print(char *str);
+void adc_init();
+uint16_t adc_read(uint8_t channel);
+
+int main(void) {
+	// Initialize LCD and ADC
+	lcd_init();
+	adc_init();
+
+	// Set LED pin as output
+	DDRB |= (1 << LED_PIN);
+
+	lcd_print("Light Detector!");
+
+	while (1) {
+		uint16_t data = adc_read(LDR_PIN);
+
+		// Display sensor value on LCD
+		lcd_command(0xC0);  // Move cursor to second line
+		char buffer[16];
+		sprintf(buffer, "Value = %d", data);
+		lcd_print(buffer);
+
+		// Control LED based on threshold
+		if (data <= THRESHOLD) {
+			PORTB |= (1 << LED_PIN);
+			} else {
+			PORTB &= ~(1 << LED_PIN);
+		}
+
+		_delay_ms(500);
+	}
+}
+
+void lcd_command(unsigned char cmd) {
+	PORTD = (PORTD & 0x0F) | (cmd & 0xF0);
+	PORTD &= ~(1 << RS);
+	PORTD |= (1 << EN);
+	_delay_ms(1);
+	PORTD &= ~(1 << EN);
+
+	PORTD = (PORTD & 0x0F) | (cmd << 4);
+	PORTD |= (1 << EN);
+	_delay_ms(1);
+	PORTD &= ~(1 << EN);
+}
+
+void lcd_init() {
+	DDRD |= (1 << RS) | (1 << EN) | (1 << D4) | (1 << D5) | (1 << D6) | (1 << D7);
+	_delay_ms(20);
+	lcd_command(0x02);
+	lcd_command(0x28);
+	lcd_command(0x0C);
+	lcd_command(0x06);
+	lcd_command(0x01);
+}
+
+void lcd_print(char *str) {
+	while (*str) {
+		PORTD = (PORTD & 0x0F) | (*str & 0xF0);
+		PORTD |= (1 << RS);
+		PORTD |= (1 << EN);
+		_delay_ms(1);
+		PORTD &= ~(1 << EN);
+
+		PORTD = (PORTD & 0x0F) | (*str << 4);
+		PORTD |= (1 << EN);
+		_delay_ms(1);
+		PORTD &= ~(1 << EN);
+
+		str++;
+	}
+}
+
+void adc_init() {
+	ADMUX = (1 << REFS0);  // AVCC as reference
+	ADCSRA = (1 << ADEN) | (1 << ADPS2) | (1 << ADPS1);  // Enable ADC, prescaler 64
+}
+
+uint16_t adc_read(uint8_t channel) {
+	ADMUX = (ADMUX & 0xF8) | channel;
+	ADCSRA |= (1 << ADSC);
+	while (ADCSRA & (1 << ADSC));
+	return ADC;
+}
